@@ -28,11 +28,18 @@ export default function UCOBadge({ uco }) {
     <div className="flex items-start gap-2 py-1.5">
       <HealthDot health={uco.health} />
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border ${stageClass}`}>
+        <div className="flex items-center gap-2">
+          <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border shrink-0 ${stageClass}`}>
             {uco.stage}
           </span>
-          <span className="text-xs text-gray-700 leading-tight">{uco.name}</span>
+          <a
+            href={`https://databricks.lightning.force.com/lightning/r/UseCase__c/${uco.id}/view`}
+            target="_blank"
+            rel="noreferrer"
+            className="text-xs text-gray-700 leading-tight hover:text-blue-600 hover:underline min-w-0"
+          >
+            {uco.name}
+          </a>
         </div>
         <div className="flex items-center gap-2 mt-0.5">
           <span className={`text-[10px] ${isOverdue ? "text-red-500 font-medium" : "text-gray-400"}`}>
