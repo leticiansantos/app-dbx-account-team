@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { activities as initialActivities } from "../data/activities";
 import { accounts } from "../data/data";
+import { accountGroups } from "../data/accountGroups";
 
 const TODAY = new Date("2026-03-14");
 const IN_7_DAYS = new Date("2026-03-21");
@@ -162,7 +163,81 @@ function InlineDate({ value, onChange, done }) {
   );
 }
 
-const EMPTY_FORM = { accountName: "", description: "", owner: "Leticia", dueDate: "", priority: "Alta" };
+function InlineGroup({ value, accountName, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [newGroup, setNewGroup] = useState("");
+  const ref = useRef(null);
+  useOutsideClick(ref, () => { setOpen(false); setNewGroup(""); });
+
+  const suggestions = (accountGroups[accountName] || []).filter((g) => g !== value);
+
+  function select(g) { onChange(g); setOpen(false); setNewGroup(""); }
+  function addNew() {
+    const v = newGroup.trim();
+    if (v) { onChange(v); setOpen(false); setNewGroup(""); }
+  }
+
+  return (
+    <div className="relative" ref={ref}>
+      {value ? (
+        <button
+          onClick={() => setOpen((v) => !v)}
+          className="inline-block px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-500 hover:bg-gray-200 cursor-pointer"
+        >
+          {value}
+        </button>
+      ) : (
+        <button
+          onClick={() => setOpen((v) => !v)}
+          className="text-[10px] text-gray-300 hover:text-gray-500 cursor-pointer"
+          title="Adicionar grupo"
+        >
+          + grupo
+        </button>
+      )}
+
+      {open && (
+        <div className="absolute left-0 top-7 z-30 bg-white rounded-lg shadow-lg border border-gray-100 py-1.5 min-w-[160px]">
+          {value && (
+            <button
+              onClick={() => select("")}
+              className="w-full text-left text-xs px-3 py-1.5 text-gray-400 hover:bg-gray-50 italic"
+            >
+              — remover grupo —
+            </button>
+          )}
+          {suggestions.map((g) => (
+            <button
+              key={g}
+              onClick={() => select(g)}
+              className="w-full text-left text-xs px-3 py-1.5 text-gray-600 hover:bg-gray-50"
+            >
+              {g}
+            </button>
+          ))}
+          <div className="border-t border-gray-100 mt-1 pt-1 px-2 flex gap-1">
+            <input
+              autoFocus
+              value={newGroup}
+              onChange={(e) => setNewGroup(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && addNew()}
+              placeholder="Novo grupo..."
+              className="text-xs flex-1 border border-gray-200 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-gray-300 text-gray-700"
+            />
+            <button
+              onClick={addNew}
+              className="text-xs px-2 py-1 bg-gray-900 text-white rounded hover:bg-gray-700"
+            >
+              +
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const EMPTY_FORM = { accountName: "", description: "", owner: "Leticia", dueDate: "", priority: "Alta", group: "" };
 
 export default function Activities() {
   const [acts, setActs] = useState(initialActivities);
@@ -175,6 +250,7 @@ export default function Activities() {
   const [formError, setFormError] = useState("");
 
   const accountNames = useMemo(() => [...new Set(acts.map((a) => a.accountName))].sort(), [acts]);
+  const formGroups = accountGroups[form.accountName] || [];
 
   function handleSort(col) {
     setSort((prev) =>
@@ -265,16 +341,14 @@ export default function Activities() {
           <form onSubmit={handleAddTask} className="flex flex-wrap gap-2 items-end">
             <div className="flex flex-col gap-1">
               <label className="text-[10px] text-gray-400 uppercase tracking-wider">Conta</label>
-              <input
-                list="account-list"
+              <select
                 value={form.accountName}
-                onChange={(e) => setForm((f) => ({ ...f, accountName: e.target.value }))}
-                placeholder="Nome da conta"
-                className="text-xs border border-gray-200 rounded-lg px-3 py-2 w-48 focus:outline-none focus:ring-1 focus:ring-gray-300 text-gray-700"
-              />
-              <datalist id="account-list">
-                {accountNames.map((n) => <option key={n} value={n} />)}
-              </datalist>
+                onChange={(e) => setForm((f) => ({ ...f, accountName: e.target.value, group: "" }))}
+                className="text-xs border border-gray-200 rounded-lg px-3 py-2 w-48 focus:outline-none focus:ring-1 focus:ring-gray-300 text-gray-700 bg-white"
+              >
+                <option value="">— selecione —</option>
+                {accountNames.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
             </div>
 
             <div className="flex flex-col gap-1 flex-1 min-w-48">
@@ -320,6 +394,20 @@ export default function Activities() {
                 <option>Média</option>
                 <option>Baixa</option>
               </select>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label className="text-[10px] text-gray-400 uppercase tracking-wider">Grupo <span className="normal-case text-gray-300">(opcional)</span></label>
+              <input
+                list="group-suggestions"
+                value={form.group}
+                onChange={(e) => setForm((f) => ({ ...f, group: e.target.value }))}
+                placeholder="Grupo stakeholder..."
+                className="text-xs border border-gray-200 rounded-lg px-3 py-2 w-40 focus:outline-none focus:ring-1 focus:ring-gray-300 text-gray-700"
+              />
+              <datalist id="group-suggestions">
+                {formGroups.map((g) => <option key={g} value={g} />)}
+              </datalist>
             </div>
 
             <button
@@ -409,8 +497,15 @@ export default function Activities() {
 
                 return (
                   <tr key={act.id} className={`transition-colors hover:bg-gray-50/60 ${done ? "opacity-50" : ""}`}>
-                    <td className="px-4 py-3 text-xs font-medium text-gray-600 max-w-[10rem] truncate" title={act.accountName}>
-                      {act.accountName}
+                    <td className="px-4 py-3 text-xs max-w-[10rem]">
+                      <span className="font-medium text-gray-600 truncate block" title={act.accountName}>{act.accountName}</span>
+                      <div className="mt-0.5">
+                        <InlineGroup
+                          value={act.group}
+                          accountName={act.accountName}
+                          onChange={(v) => updateAct(act.id, "group", v)}
+                        />
+                      </div>
                     </td>
                     <td className={`px-4 py-3 text-xs text-gray-700 ${done ? "line-through text-gray-400" : ""}`}>
                       {act.description}

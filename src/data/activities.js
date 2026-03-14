@@ -8,6 +8,7 @@ export const activities = [
     dueDate: "2026-03-20",
     priority: "Alta",
     status: "Aberta",
+    group: "TI Corporativo",
   },
   {
     id: "act-002",
@@ -18,6 +19,7 @@ export const activities = [
     dueDate: "2026-03-28",
     priority: "Média",
     status: "Em progresso",
+    group: "Engenharia de Dados",
   },
   {
     id: "act-003",
@@ -28,6 +30,7 @@ export const activities = [
     dueDate: "2026-03-25",
     priority: "Alta",
     status: "Aberta",
+    group: "Supply Chain",
   },
   {
     id: "act-004",
@@ -38,6 +41,7 @@ export const activities = [
     dueDate: "2026-04-05",
     priority: "Alta",
     status: "Aberta",
+    group: "HR",
   },
   {
     id: "act-005",
@@ -48,6 +52,7 @@ export const activities = [
     dueDate: "2026-04-01",
     priority: "Alta",
     status: "Em progresso",
+    group: "Geologia",
   },
   {
     id: "act-006",
@@ -58,6 +63,7 @@ export const activities = [
     dueDate: "2026-03-31",
     priority: "Média",
     status: "Aberta",
+    group: "Fábrica Vinhedo",
   },
   {
     id: "act-007",
@@ -78,6 +84,7 @@ export const activities = [
     dueDate: "2026-04-03",
     priority: "Alta",
     status: "Aberta",
+    group: "Inovação",
   },
   {
     id: "act-009",
@@ -88,6 +95,7 @@ export const activities = [
     dueDate: "2026-03-22",
     priority: "Alta",
     status: "Em progresso",
+    group: "TI Comercial",
   },
   {
     id: "act-010",
@@ -98,6 +106,7 @@ export const activities = [
     dueDate: "2026-03-19",
     priority: "Alta",
     status: "Aberta",
+    group: "Rodovias",
   },
   {
     id: "act-011",
@@ -108,6 +117,7 @@ export const activities = [
     dueDate: "2026-04-15",
     priority: "Média",
     status: "Aberta",
+    group: "TI",
   },
   {
     id: "act-012",
@@ -118,6 +128,7 @@ export const activities = [
     dueDate: "2026-03-18",
     priority: "Alta",
     status: "Em progresso",
+    group: "Dados & Analytics",
   },
   {
     id: "act-013",
@@ -168,5 +179,6 @@ export const activities = [
     dueDate: "2026-03-31",
     priority: "Baixa",
     status: "Concluída",
+    group: "HR",
   },
 ];
