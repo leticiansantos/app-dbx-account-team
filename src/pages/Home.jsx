@@ -27,9 +27,13 @@ function computeSummary(accs) {
   return { totalUcos: allUcos.length, total30d, stageCounts, yellowCount };
 }
 
+const TODAY = new Date("2026-03-14");
+const IN_3_MONTHS = new Date("2026-06-14");
+
 export default function Home() {
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState(null);
+  const [dateFilter, setDateFilter] = useState(null); // "overdue" | "next3m"
   const [showYellowModal, setShowYellowModal] = useState(false);
 
   const summary = useMemo(() => computeSummary(accounts), []);
@@ -43,8 +47,21 @@ export default function Home() {
     if (stageFilter) {
       result = result.filter((a) => a.ucos.some((u) => u.stage === stageFilter));
     }
+    if (dateFilter === "overdue") {
+      result = result.filter((a) =>
+        a.ucos.some((u) => u.targetLive && new Date(u.targetLive) < TODAY)
+      );
+    }
+    if (dateFilter === "next3m") {
+      result = result.filter((a) =>
+        a.ucos.some((u) => {
+          const d = u.targetLive && new Date(u.targetLive);
+          return d && d >= TODAY && d <= IN_3_MONTHS;
+        })
+      );
+    }
     return result;
-  }, [search, stageFilter]);
+  }, [search, stageFilter, dateFilter]);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -59,7 +76,7 @@ export default function Home() {
               </svg>
             </div>
             <div>
-              <h1 className="text-base font-bold text-gray-900">Account Team Dashboard</h1>
+              <h1 className="text-base font-bold text-gray-900">Use Cases Status</h1>
               <p className="text-xs text-gray-500">Leticia Santos · Alexandre Stratikopoulos (Grego)</p>
             </div>
           </div>
@@ -111,19 +128,43 @@ export default function Home() {
         </div>
 
         {/* Search + Filter bar */}
-        <div className="flex items-center gap-3 mb-5">
-          <div className="flex-1 max-w-sm">
+        <div className="flex items-center gap-2 mb-5 flex-wrap">
+          <div className="flex-1 min-w-48 max-w-sm">
             <SearchBar value={search} onChange={setSearch} />
           </div>
+
+          <button
+            onClick={() => setDateFilter(dateFilter === "overdue" ? null : "overdue")}
+            className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg border transition-colors duration-150 font-medium
+              ${dateFilter === "overdue"
+                ? "bg-red-50 border-red-300 text-red-700"
+                : "bg-white border-gray-200 text-gray-600 hover:border-red-200 hover:text-red-600"
+              }`}
+          >
+            <span>⚠</span> Atrasados
+          </button>
+
+          <button
+            onClick={() => setDateFilter(dateFilter === "next3m" ? null : "next3m")}
+            className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg border transition-colors duration-150 font-medium
+              ${dateFilter === "next3m"
+                ? "bg-blue-50 border-blue-300 text-blue-700"
+                : "bg-white border-gray-200 text-gray-600 hover:border-blue-200 hover:text-blue-600"
+              }`}
+          >
+            <span>📅</span> Próximos 3 meses
+          </button>
+
           {stageFilter && (
             <button
               onClick={() => setStageFilter(null)}
               className="text-xs text-gray-500 hover:text-gray-800 flex items-center gap-1 bg-white border border-gray-200 px-3 py-2 rounded-lg"
             >
-              Filtro: {stageFilter}
+              Stage: {stageFilter}
               <span className="ml-1 text-gray-400">✕</span>
             </button>
           )}
+
           <span className="text-xs text-gray-400 ml-auto">
             {filtered.length} de {accounts.length} contas
           </span>
