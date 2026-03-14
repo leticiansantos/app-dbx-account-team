@@ -1,5 +1,4 @@
 import { useState, useMemo, useRef, useEffect } from "react";
-import { initialNotes } from "../data/notes";
 import { calendarEvents } from "../data/calendarEvents";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -160,6 +159,9 @@ function NoteListItem({ note, selected, onClick, eventMap }) {
             </svg>
             {note.images.length}
           </span>
+        )}
+        {note.source === "google-docs" && (
+          <span className="text-[10px] text-green-600 bg-green-50 px-1.5 py-0.5 rounded-full">Docs</span>
         )}
       </div>
     </button>
@@ -351,6 +353,19 @@ function NoteEditor({ note, onUpdate, onDelete, eventMap }) {
       <div className="shrink-0 px-6 py-3 border-b border-gray-100 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-xs text-gray-400 min-w-0">
           <span>Editado {formatFull(note.updatedAt)}</span>
+          {note.source === "google-docs" && note.docsLink && (
+            <a
+              href={note.docsLink}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-1 text-green-600 hover:text-green-700 hover:underline shrink-0"
+            >
+              <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm-1 1.5L18.5 9H13V3.5zM6 20V4h5v7h7v9H6z"/>
+              </svg>
+              Google Docs
+            </a>
+          )}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {/* link account button */}
@@ -562,16 +577,80 @@ function NoteEditor({ note, onUpdate, onDelete, eventMap }) {
 
 // ─── main page ───────────────────────────────────────────────────────────────
 
+// ─── sync status indicator ───────────────────────────────────────────────────
+
+function SyncStatus({ status, lastSync, onSync }) {
+  const labels = { idle: null, syncing: "Sincronizando…", synced: "Sincronizado", error: "Erro ao sincronizar" };
+  const colors = { idle: "", syncing: "text-blue-500", synced: "text-green-600", error: "text-red-500" };
+
+  return (
+    <div className="flex items-center gap-2">
+      {status === "syncing" && (
+        <svg className="w-3.5 h-3.5 animate-spin text-blue-500" fill="none" viewBox="0 0 24 24">
+          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+        </svg>
+      )}
+      {labels[status] && <span className={`text-xs ${colors[status]}`}>{labels[status]}</span>}
+      {lastSync && status !== "syncing" && (
+        <span className="text-xs text-gray-400">Google Docs · {new Date(lastSync).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span>
+      )}
+      <button
+        onClick={onSync}
+        disabled={status === "syncing"}
+        title="Sincronizar com Google Docs"
+        className="p-1 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600 disabled:opacity-40 transition-colors"
+      >
+        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+// ─── main page ────────────────────────────────────────────────────────────────
+
 export default function NotesPage() {
-  const [notes, setNotes] = useState(initialNotes);
-  const [selectedId, setSelectedId] = useState(initialNotes[0]?.id || null);
+  const [notes, setNotes] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
   const [search, setSearch] = useState("");
+  const [syncStatus, setSyncStatus] = useState("idle"); // idle | syncing | synced | error
+  const [lastSync, setLastSync] = useState(null);
 
   const eventMap = useMemo(() => {
     const m = {};
     calendarEvents.forEach(e => { m[e.id] = e; });
     return m;
   }, []);
+
+  // ── Google Docs sync ──────────────────────────────────────────────────────
+  async function syncNotes() {
+    setSyncStatus("syncing");
+    try {
+      const res = await fetch("/api/notes");
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const { notes: synced } = await res.json();
+      if (synced && synced.length > 0) {
+        setNotes(prev => {
+          // Merge: replace/add synced notes, keep local-only ones
+          const syncedIds = new Set(synced.map(n => n.id));
+          const localOnly = prev.filter(n => !syncedIds.has(n.id) && n.source !== "google-docs");
+          return [...synced, ...localOnly];
+        });
+        setSelectedId(s => s || synced[0]?.id || null);
+        setLastSync(new Date().toISOString());
+        setSyncStatus("synced");
+      } else {
+        setSyncStatus("idle");
+      }
+    } catch {
+      setSyncStatus("error");
+      setTimeout(() => setSyncStatus("idle"), 3000);
+    }
+  }
+
+  useEffect(() => { syncNotes(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // flat filtered list (used for search)
   const filtered = useMemo(() => {
@@ -610,18 +689,34 @@ export default function NotesPage() {
       createdAt: now,
       updatedAt: now,
       eventId: null,
+      accountId: null,
+      accountName: null,
       content: "",
       images: [],
       tags: [],
+      source: "local",
     };
     setNotes(prev => [note, ...prev]);
     setSelectedId(note.id);
     setSearch("");
-    setFilter("Todas");
   }
 
   function updateNote(id, changes) {
     setNotes(prev => prev.map(n => n.id === id ? { ...n, ...changes } : n));
+    // Write-back to Google Docs for synced notes when content changes
+    if ("content" in changes) {
+      const note = notes.find(n => n.id === id);
+      if (note?.source === "google-docs") {
+        setSyncStatus("syncing");
+        fetch(`/api/notes/${encodeURIComponent(id)}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content: changes.content }),
+        })
+          .then(r => { if (!r.ok) throw new Error(); setSyncStatus("synced"); setLastSync(new Date().toISOString()); })
+          .catch(() => setSyncStatus("error"));
+      }
+    }
   }
 
   function deleteNote(id) {
@@ -640,6 +735,7 @@ export default function NotesPage() {
         <div className="flex items-center gap-3">
           <h1 className="text-lg font-bold text-gray-900">Notas</h1>
           <span className="text-sm text-gray-400">{notes.length} nota{notes.length !== 1 ? "s" : ""}</span>
+          <SyncStatus status={syncStatus} lastSync={lastSync} onSync={syncNotes} />
         </div>
         <button
           onClick={createNote}
