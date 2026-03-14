@@ -1,0 +1,45 @@
+const stageColors = {
+  U2: "bg-blue-100 text-blue-700 border-blue-200",
+  U3: "bg-purple-100 text-purple-700 border-purple-200",
+  U4: "bg-orange-100 text-orange-700 border-orange-200",
+  U5: "bg-green-100 text-green-700 border-green-200",
+};
+
+const stageLabels = {
+  U2: "Scoping",
+  U3: "Evaluating",
+  U4: "Confirming",
+  U5: "Onboarding",
+};
+
+function HealthDot({ health }) {
+  if (health === "Green") return <span className="w-2 h-2 rounded-full bg-green-500 shrink-0 mt-1" title="Green" />;
+  if (health === "Yellow") return <span className="w-2 h-2 rounded-full bg-yellow-400 shrink-0 mt-1" title="Yellow" />;
+  return <span className="w-2 h-2 rounded-full bg-gray-200 shrink-0 mt-1" title="No health set" />;
+}
+
+export default function UCOBadge({ uco }) {
+  const stageClass = stageColors[uco.stage] || "bg-gray-100 text-gray-600 border-gray-200";
+  const stageName = stageLabels[uco.stage] || uco.stage;
+
+  const isOverdue = uco.targetLive && new Date(uco.targetLive) < new Date("2026-03-14");
+
+  return (
+    <div className="flex items-start gap-2 py-1.5">
+      <HealthDot health={uco.health} />
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border ${stageClass}`}>
+            {uco.stage}
+          </span>
+          <span className="text-xs text-gray-700 leading-tight">{uco.name}</span>
+        </div>
+        <div className="flex items-center gap-2 mt-0.5">
+          <span className={`text-[10px] ${isOverdue ? "text-red-500 font-medium" : "text-gray-400"}`}>
+            {isOverdue ? "⚠ " : ""}Go-live: {uco.targetLive}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
