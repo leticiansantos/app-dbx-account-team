@@ -3,6 +3,7 @@ import Layout from "./components/Layout";
 import Home from "./pages/Home";
 import Activities from "./pages/Activities";
 import AccountProfiles from "./pages/AccountProfiles";
+import CalendarPage from "./pages/CalendarPage";
 
 export default function App() {
   return (
@@ -12,6 +13,7 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/atividades" element={<Activities />} />
           <Route path="/contas" element={<AccountProfiles />} />
+          <Route path="/calendario" element={<CalendarPage />} />
         </Route>
       </Routes>
     </BrowserRouter>
