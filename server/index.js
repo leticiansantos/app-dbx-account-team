@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('dotenv').config({ path: require('path').join(__dirname, '.env') });
 const express = require('express');
 const cors = require('cors');
 const { fetchNotesFromDocs, updateTabContent, getNoteContent } = require('./services/googleDocs');
@@ -114,7 +114,8 @@ app.put('/api/notes/:noteId', async (req, res) => {
 // ── Databricks Job helpers ────────────────────────────────────────────────────
 const DATABRICKS_HOST = process.env.DATABRICKS_HOST?.replace(/\/$/, '');
 const DATABRICKS_TOKEN = process.env.DATABRICKS_TOKEN;
-const PROCESS_NOTES_JOB_ID = process.env.PROCESS_NOTES_JOB_ID;
+const PROCESS_NOTES_JOB_ID    = process.env.PROCESS_NOTES_JOB_ID;
+const PROCESS_MEETINGS_JOB_ID = process.env.PROCESS_MEETINGS_JOB_ID;
 
 async function databricksApi(method, path, body) {
   const res = await fetch(`${DATABRICKS_HOST}${path}`, {
@@ -341,6 +342,93 @@ app.put('/api/profiles/:accountId', async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     console.error('Error saving profile:', err.message);
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// ── Auto Meeting Summaries ────────────────────────────────────────────────────
+
+// POST /api/jobs/process-meetings — trigger the Databricks meeting processing job
+app.post('/api/jobs/process-meetings', async (_req, res) => {
+  try {
+    if (!PROCESS_MEETINGS_JOB_ID) throw new Error('PROCESS_MEETINGS_JOB_ID not configured');
+    const data = await databricksApi('POST', '/api/2.1/jobs/run-now', {
+      job_id: Number(PROCESS_MEETINGS_JOB_ID),
+    });
+    res.json({ ok: true, run_id: data.run_id });
+  } catch (err) {
+    console.error('Error triggering meetings job:', err.message);
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// GET /api/jobs/process-meetings — latest run status
+app.get('/api/jobs/process-meetings', async (_req, res) => {
+  try {
+    if (!PROCESS_MEETINGS_JOB_ID) throw new Error('PROCESS_MEETINGS_JOB_ID not configured');
+    const data = await databricksApi(
+      'GET',
+      `/api/2.1/jobs/runs/list?job_id=${PROCESS_MEETINGS_JOB_ID}&limit=1`
+    );
+    const run = data.runs?.[0];
+    if (!run) return res.json({ run: null });
+    res.json({
+      run: {
+        run_id: run.run_id,
+        state: run.state?.life_cycle_state,
+        result: run.state?.result_state,
+        start_time: run.start_time,
+        end_time: run.end_time,
+        url: run.run_page_url,
+      },
+    });
+  } catch (err) {
+    console.error('Error fetching meetings job status:', err.message);
+    res.status(500).json({ run: null, error: err.message });
+  }
+});
+
+// GET /api/data/meetings — all auto-processed meeting summaries
+app.get('/api/data/meetings', async (_req, res) => {
+  try {
+    // Add email_sent column if it doesn't exist
+    await dbQuery(`ALTER TABLE auto_meeting_summaries ADD COLUMN IF NOT EXISTS email_sent BOOLEAN DEFAULT FALSE`);
+    const { rows } = await dbQuery(
+      `SELECT id, file_name, file_type, meeting_date, email_subject, summary, next_steps, processed_at, error, email_sent
+       FROM auto_meeting_summaries
+       ORDER BY meeting_date DESC NULLS LAST, processed_at DESC`
+    );
+    const meetings = rows.map(r => ({
+      id: r.id,
+      fileName: r.file_name,
+      fileType: r.file_type,
+      meetingDate: r.meeting_date ? new Date(r.meeting_date).toISOString().split('T')[0] : null,
+      emailSubject: r.email_subject,
+      emailBody: r.summary,
+      nextSteps: r.next_steps || [],
+      processedAt: r.processed_at,
+      error: r.error || null,
+      emailSent: r.email_sent || false,
+    }));
+    res.json({ meetings });
+  } catch (err) {
+    console.error('Error fetching meetings:', err.message);
+    res.status(500).json({ meetings: [], error: err.message });
+  }
+});
+
+// PATCH /api/data/meetings/:id/email-sent — mark email as sent/unsent
+app.patch('/api/data/meetings/:id/email-sent', async (req, res) => {
+  const { id } = req.params;
+  const { emailSent } = req.body;
+  try {
+    await dbQuery(
+      `UPDATE auto_meeting_summaries SET email_sent = $1 WHERE id = $2`,
+      [emailSent, id]
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Error updating email_sent:', err.message);
     res.status(500).json({ ok: false, error: err.message });
   }
 });

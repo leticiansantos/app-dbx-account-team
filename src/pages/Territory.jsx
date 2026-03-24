@@ -302,6 +302,21 @@ export default function Territory() {
             )}
           </div>
         </div>
+        {/* Drive folder banner */}
+        <a
+          href="https://drive.google.com/drive/folders/1qKEvZp_84ZmBIjUQeeVt-7y5brn0z3Uw"
+          target="_blank"
+          rel="noreferrer"
+          className="flex items-center gap-3 bg-blue-50 border-t border-blue-100 px-6 py-2 hover:bg-blue-100 transition-colors group"
+        >
+          <svg className="w-4 h-4 text-blue-500 shrink-0" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M6.5 20q-2.275 0-3.888-1.575T1 14.575q0-1.95 1.175-3.475T5.25 9.15q.375-2.25 2.125-3.7T11.5 4q2.725 0 4.613 1.887T18 10.5v.5q1.975-.025 3.238 1.225T22.5 15.5q0 1.875-1.313 3.187T18 20H6.5Z"/>
+          </svg>
+          <span className="text-xs font-medium text-blue-700 group-hover:text-blue-900">Adicione suas notas aqui</span>
+          <svg className="w-3 h-3 text-blue-400 ml-1 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+          </svg>
+        </a>
       </header>
 
       {/* Body: sidebar + content */}
