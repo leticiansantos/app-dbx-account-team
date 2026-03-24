@@ -1,36 +1,48 @@
 import { useEffect } from "react";
-import { accounts } from "../data/data";
 
 const stagePillColors = {
+  U1: "bg-gray-100 text-gray-600",
   U2: "bg-blue-100 text-blue-700",
   U3: "bg-purple-100 text-purple-700",
   U4: "bg-orange-100 text-orange-700",
   U5: "bg-green-100 text-green-700",
+  U6: "bg-teal-100 text-teal-700",
 };
 
-function buildYellowRows() {
+const healthBadge = {
+  Yellow: "bg-yellow-100 text-yellow-700",
+  Red:    "bg-red-100 text-red-700",
+};
+
+function buildAttentionRows(accounts) {
   const rows = [];
   for (const account of accounts) {
     for (const uco of account.ucos) {
-      if (uco.health === "Yellow") {
+      if (uco.health === "Yellow" || uco.health === "Red") {
         rows.push({ accountName: account.name, uco });
       }
     }
   }
+  // Red first, then Yellow
+  rows.sort((a, b) => {
+    if (a.uco.health === b.uco.health) return 0;
+    return a.uco.health === "Red" ? -1 : 1;
+  });
   return rows;
 }
 
-export default function YellowUCOModal({ onClose }) {
-  const rows = buildYellowRows();
+export default function YellowUCOModal({ accounts = [], onClose }) {
+  const rows = buildAttentionRows(accounts);
+  const redCount    = rows.filter(r => r.uco.health === "Red").length;
+  const yellowCount = rows.filter(r => r.uco.health === "Yellow").length;
 
-  // Close on Escape
   useEffect(() => {
     const handler = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, [onClose]);
 
-  const isOverdue = (date) => date && new Date(date) < new Date("2026-03-14");
+  const isOverdue = (date) => date && new Date(date) < new Date();
 
   return (
     <div
@@ -44,7 +56,11 @@ export default function YellowUCOModal({ onClose }) {
             <span className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center text-amber-600 text-base">⚠</span>
             <div>
               <h2 className="text-base font-bold text-gray-900">UCOs com Atenção Necessária</h2>
-              <p className="text-xs text-gray-500">{rows.length} UCOs com saúde amarela</p>
+              <p className="text-xs text-gray-500">
+                {redCount > 0 && <span className="text-red-600 font-medium">{redCount} vermelhos</span>}
+                {redCount > 0 && yellowCount > 0 && " · "}
+                {yellowCount > 0 && <span className="text-yellow-600 font-medium">{yellowCount} amarelos</span>}
+              </p>
             </div>
           </div>
           <button
@@ -64,14 +80,15 @@ export default function YellowUCOModal({ onClose }) {
               <tr>
                 <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Conta</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">UCO</th>
-                <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider w-24">Stage</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider w-32">Go-live</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Motivo</th>
+                <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider w-20">Stage</th>
+                <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider w-20">Saúde</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider w-28">Go-live</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Next Steps</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
               {rows.map(({ accountName, uco }) => (
-                <tr key={uco.id} className="hover:bg-amber-50/40 transition-colors">
+                <tr key={uco.id} className={`transition-colors ${uco.health === "Red" ? "hover:bg-red-50/40" : "hover:bg-amber-50/40"}`}>
                   <td className="px-6 py-3 text-xs text-gray-700 font-medium whitespace-nowrap">{accountName}</td>
                   <td className="px-4 py-3 text-xs text-gray-700 leading-snug">
                     <a
@@ -84,26 +101,36 @@ export default function YellowUCOModal({ onClose }) {
                     </a>
                   </td>
                   <td className="px-4 py-3 text-center">
-                    <span className={`inline-flex px-2 py-0.5 rounded text-[11px] font-semibold ${stagePillColors[uco.stage]}`}>
+                    <span className={`inline-flex px-2 py-0.5 rounded text-[11px] font-semibold ${stagePillColors[uco.stage] || "bg-gray-100 text-gray-600"}`}>
                       {uco.stage}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-center">
+                    <span className={`inline-flex px-2 py-0.5 rounded text-[11px] font-semibold ${healthBadge[uco.health]}`}>
+                      {uco.health}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-xs whitespace-nowrap">
                     <span className={isOverdue(uco.targetLive) ? "text-red-500 font-medium" : "text-gray-600"}>
-                      {isOverdue(uco.targetLive) ? "⚠ " : ""}{uco.targetLive}
+                      {isOverdue(uco.targetLive) ? "⚠ " : ""}{uco.targetLive || "—"}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-xs text-gray-500 italic">
-                    {uco.reason || <span className="text-gray-300">—</span>}
+                  <td className="px-4 py-3 text-xs text-gray-500 max-w-xs">
+                    {uco.reason
+                      ? <span className="line-clamp-2">{uco.reason}</span>
+                      : <span className="text-gray-300 italic">—</span>}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {rows.length === 0 && (
+            <p className="text-center py-12 text-gray-400 text-sm">Nenhum UCO com atenção necessária</p>
+          )}
         </div>
 
         <div className="px-6 py-3 border-t border-gray-100 bg-gray-50 rounded-b-2xl">
-          <p className="text-xs text-gray-400">Os motivos são preenchidos manualmente em <code className="bg-gray-100 px-1 rounded">src/data/data.js</code> no campo <code className="bg-gray-100 px-1 rounded">reason</code> de cada UCO.</p>
+          <p className="text-xs text-gray-400">Dados sincronizados do Salesforce via Logfood · atualizado diariamente às 6h</p>
         </div>
       </div>
     </div>

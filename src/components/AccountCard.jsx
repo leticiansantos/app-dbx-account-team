@@ -13,12 +13,14 @@ function fmtDbu(dbus) {
 const stageCounts = (ucos) =>
   ucos.reduce((acc, u) => ({ ...acc, [u.stage]: (acc[u.stage] || 0) + 1 }), {});
 
-const stageOrder = ["U2", "U3", "U4", "U5"];
+const stageOrder = ["U1", "U2", "U3", "U4", "U5"];
 const stagePillColors = {
+  U1: "bg-gray-100 text-gray-500",
   U2: "bg-blue-50 text-blue-600",
   U3: "bg-purple-50 text-purple-600",
   U4: "bg-orange-50 text-orange-600",
   U5: "bg-green-50 text-green-600",
+  U6: "bg-teal-50 text-teal-600",
 };
 
 export default function AccountCard({ account }) {

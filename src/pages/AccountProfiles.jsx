@@ -1,7 +1,5 @@
-import { useState, useRef, useEffect } from "react";
-import { accounts } from "../data/data";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
 import { accountGroups } from "../data/accountGroups";
-import { accountProfiles as initialProfiles } from "../data/accountProfiles";
 
 // ─── Inline Markdown Renderer ────────────────────────────────────────────────
 
@@ -340,10 +338,138 @@ function PeopleSection({ people, onUpdate }) {
   );
 }
 
+// ─── Stage badge ─────────────────────────────────────────────────────────────
+
+const STAGE_COLORS = {
+  U1: "bg-gray-100 text-gray-500",
+  U2: "bg-blue-50 text-blue-600",
+  U3: "bg-yellow-50 text-yellow-700",
+  U4: "bg-orange-50 text-orange-700",
+  U5: "bg-green-50 text-green-700",
+};
+
+const HEALTH_COLORS = {
+  Green: "bg-green-500",
+  Yellow: "bg-yellow-400",
+  Red: "bg-red-500",
+};
+
+// ─── Insights Panel ───────────────────────────────────────────────────────────
+
+function InsightsPanel({ insights, account }) {
+  const [showUcos, setShowUcos] = useState(false);
+
+  if (!insights && !account?.ucos?.length) return null;
+
+  return (
+    <div className="space-y-4 mb-4">
+      {/* Context + Action Items from notes */}
+      {insights ? (
+        <div className="bg-gradient-to-br from-red-50 to-orange-50 rounded-xl border border-red-100 p-5">
+          <div className="flex items-center gap-2 mb-3">
+            <svg className="w-4 h-4 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            <h2 className="text-xs font-semibold text-red-700 uppercase tracking-wider">Inteligência da Conta</h2>
+            {insights.docsLink && (
+              <a href={insights.docsLink} target="_blank" rel="noreferrer"
+                className="ml-auto text-[10px] text-red-400 hover:text-red-600 flex items-center gap-0.5">
+                Notas
+                <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                </svg>
+              </a>
+            )}
+          </div>
+
+          {/* Context summary */}
+          {insights.contextSummary && (
+            <p className="text-xs text-gray-700 leading-relaxed mb-4">{insights.contextSummary}</p>
+          )}
+
+          {/* Action items */}
+          {insights.actionItems?.length > 0 && (
+            <div>
+              <h3 className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-2">
+                Action Items Abertos ({insights.actionItems.length})
+              </h3>
+              <ul className="space-y-1.5">
+                {insights.actionItems.map((item, i) => (
+                  <li key={i} className="flex items-start gap-2 text-xs text-gray-700">
+                    <span className="mt-0.5 w-4 h-4 rounded border border-red-200 bg-white shrink-0 flex items-center justify-center">
+                      <span className="w-1.5 h-1.5 rounded-full bg-red-400" />
+                    </span>
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {/* UCOs */}
+      {account?.ucos?.length > 0 && (
+        <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
+          <button
+            onClick={() => setShowUcos(v => !v)}
+            className="w-full flex items-center justify-between"
+          >
+            <div className="flex items-center gap-2">
+              <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+              </svg>
+              <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                UCOs Ativos ({account.ucos.length})
+              </h2>
+            </div>
+            <svg className={`w-3.5 h-3.5 text-gray-400 transition-transform ${showUcos ? "rotate-90" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+
+          {showUcos && (
+            <ul className="mt-3 space-y-2">
+              {account.ucos.map(uco => (
+                <li key={uco.id} className="flex items-start gap-2.5">
+                  <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
+                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${STAGE_COLORS[uco.stage] || "bg-gray-100 text-gray-500"}`}>
+                      {uco.stage}
+                    </span>
+                    {uco.health && (
+                      <span className={`w-2 h-2 rounded-full ${HEALTH_COLORS[uco.health] || "bg-gray-300"}`} title={uco.health} />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <a
+                      href={`https://databricks.lightning.force.com/lightning/r/Use_Case_Object__c/${uco.id}/view`}
+                      target="_blank" rel="noreferrer"
+                      className="text-xs text-gray-700 hover:text-red-600 hover:underline leading-tight block"
+                    >
+                      {uco.name}
+                    </a>
+                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                      {uco.products?.map(p => (
+                        <span key={p} className="text-[10px] text-gray-400 bg-gray-50 px-1.5 py-0.5 rounded">{p}</span>
+                      ))}
+                      {uco.targetLive && (
+                        <span className="text-[10px] text-gray-400">Live: {uco.targetLive}</span>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Profile Content ──────────────────────────────────────────────────────────
 
-function ProfileContent({ accountId, groupName, profiles, onUpdateMarkdown, onUpdatePeople, onAddSection, onDeleteSection }) {
-  const account = accounts.find(a => a.id === accountId);
+function ProfileContent({ account, accountId, groupName, profiles, insights, onUpdateMarkdown, onUpdatePeople, onAddSection, onDeleteSection }) {
   const profile = profiles[accountId];
   const [addingSectionTitle, setAddingSectionTitle] = useState(false);
   const [newSectionTitle, setNewSectionTitle] = useState("");
@@ -373,7 +499,7 @@ function ProfileContent({ accountId, groupName, profiles, onUpdateMarkdown, onUp
         </div>
         <div className="bg-white rounded-xl border border-dashed border-gray-200 p-12 text-center">
           <p className="text-sm text-gray-400">Nenhum perfil cadastrado para esta conta.</p>
-          <p className="text-xs text-gray-300 mt-1">Edite o arquivo <code className="bg-gray-100 px-1 rounded">src/data/accountProfiles.js</code> para adicionar conteúdo.</p>
+          <p className="text-xs text-gray-300 mt-1">Edite uma seção para começar a construir o perfil.</p>
         </div>
       </div>
     );
@@ -425,6 +551,9 @@ function ProfileContent({ accountId, groupName, profiles, onUpdateMarkdown, onUp
           </div>
         </div>
       </div>
+
+      {/* AI Insights + UCOs */}
+      <InsightsPanel insights={insights} account={account} />
 
       {/* Sections */}
       <div className="space-y-4">
@@ -484,7 +613,7 @@ function ProfileContent({ accountId, groupName, profiles, onUpdateMarkdown, onUp
 
 // ─── Sidebar ─────────────────────────────────────────────────────────────────
 
-function AccountSidebar({ selectedAccountId, selectedGroup, onSelect, search, onSearch }) {
+function AccountSidebar({ accounts, selectedAccountId, selectedGroup, onSelect, search, onSearch }) {
   const [expanded, setExpanded] = useState(new Set());
 
   function toggleExpand(id) {
@@ -562,10 +691,63 @@ function AccountSidebar({ selectedAccountId, selectedGroup, onSelect, search, on
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function AccountProfiles() {
-  const [profiles, setProfiles] = useState(initialProfiles);
+  const [accounts, setAccounts] = useState([]);
+  const [profiles, setProfiles] = useState({});
   const [selectedAccountId, setSelectedAccountId] = useState(null);
   const [selectedGroup, setSelectedGroup] = useState(null);
   const [search, setSearch] = useState("");
+  const [insightsList, setInsightsList] = useState([]);
+  const [insightsLoading, setInsightsLoading] = useState(false);
+
+  // Fetch accounts from Lakebase
+  useEffect(() => {
+    fetch("/api/data/accounts")
+      .then(r => r.json())
+      .then(({ accounts: data }) => setAccounts(data || []))
+      .catch(console.error);
+  }, []);
+
+  // Fetch insights
+  useEffect(() => {
+    setInsightsLoading(true);
+    fetch("/api/accounts/insights")
+      .then(r => r.json())
+      .then(({ insights }) => setInsightsList(insights || []))
+      .catch(console.error)
+      .finally(() => setInsightsLoading(false));
+  }, []);
+
+  // Load profile from Lakebase when account is selected
+  useEffect(() => {
+    if (!selectedAccountId || profiles[selectedAccountId] !== undefined) return;
+    fetch(`/api/profiles/${selectedAccountId}`)
+      .then(r => r.json())
+      .then(({ profile }) => {
+        setProfiles(prev => ({
+          ...prev,
+          [selectedAccountId]: profile || { sections: {}, people: [], customSections: [], groups: {} },
+        }));
+      })
+      .catch(console.error);
+  }, [selectedAccountId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Save profile to Lakebase
+  const saveProfile = useCallback((accountId, updatedProfile) => {
+    fetch(`/api/profiles/${accountId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updatedProfile),
+    }).catch(err => console.error('Failed to save profile:', err));
+  }, []);
+
+  // Map accountId → insight (first match per accountId)
+  const insightsByAccountId = useMemo(() => {
+    const map = {};
+    for (const ins of insightsList) {
+      if (ins.accountId && !map[ins.accountId]) map[ins.accountId] = ins;
+    }
+    return map;
+  }, [insightsList]);
 
   function handleSelect(accountId, groupName) {
     setSelectedAccountId(accountId);
@@ -582,15 +764,14 @@ export default function AccountProfiles() {
       } else if (groupName) {
         profile.groups = {
           ...profile.groups,
-          [groupName]: {
-            ...profile.groups?.[groupName],
-            [sectionId]: content,
-          },
+          [groupName]: { ...profile.groups?.[groupName], [sectionId]: content },
         };
       } else {
         profile.sections = { ...profile.sections, [sectionId]: content };
       }
-      return { ...prev, [accountId]: profile };
+      const next = { ...prev, [accountId]: profile };
+      saveProfile(accountId, profile);
+      return next;
     });
   }
 
@@ -605,7 +786,9 @@ export default function AccountProfiles() {
       } else {
         profile.people = people;
       }
-      return { ...prev, [accountId]: profile };
+      const next = { ...prev, [accountId]: profile };
+      saveProfile(accountId, profile);
+      return next;
     });
   }
 
@@ -614,7 +797,9 @@ export default function AccountProfiles() {
       const profile = { ...prev[accountId] };
       const newSection = { id: `cs-${Date.now()}`, title, content: "" };
       profile.customSections = [...(profile.customSections || []), newSection];
-      return { ...prev, [accountId]: profile };
+      const next = { ...prev, [accountId]: profile };
+      saveProfile(accountId, profile);
+      return next;
     });
   }
 
@@ -622,7 +807,9 @@ export default function AccountProfiles() {
     setProfiles(prev => {
       const profile = { ...prev[accountId] };
       profile.customSections = profile.customSections.filter(s => s.id !== sectionId);
-      return { ...prev, [accountId]: profile };
+      const next = { ...prev, [accountId]: profile };
+      saveProfile(accountId, profile);
+      return next;
     });
   }
 
@@ -635,13 +822,25 @@ export default function AccountProfiles() {
             <h1 className="text-base font-bold text-gray-900">Perfis de Contas</h1>
             <p className="text-xs text-gray-500">Leticia Santos · Alexandre Stratikopoulos (Grego)</p>
           </div>
-          <span className="text-xs text-gray-400">{new Date().toLocaleDateString("pt-BR")}</span>
+          <div className="flex items-center gap-3">
+            {insightsLoading && (
+              <span className="flex items-center gap-1.5 text-xs text-gray-400">
+                <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                </svg>
+                Carregando insights...
+              </span>
+            )}
+            <span className="text-xs text-gray-400">{new Date().toLocaleDateString("pt-BR")}</span>
+          </div>
         </div>
       </header>
 
       {/* Body */}
       <div className="flex flex-1 overflow-hidden">
         <AccountSidebar
+          accounts={accounts}
           selectedAccountId={selectedAccountId}
           selectedGroup={selectedGroup}
           onSelect={handleSelect}
@@ -653,9 +852,11 @@ export default function AccountProfiles() {
           {selectedAccountId ? (
             <ProfileContent
               key={`${selectedAccountId}-${selectedGroup}`}
+              account={accounts.find(a => a.id === selectedAccountId) || null}
               accountId={selectedAccountId}
               groupName={selectedGroup}
               profiles={profiles}
+              insights={insightsByAccountId[selectedAccountId] || null}
               onUpdateMarkdown={updateMarkdown}
               onUpdatePeople={updatePeople}
               onAddSection={addSection}

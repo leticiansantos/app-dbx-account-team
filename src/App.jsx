@@ -1,10 +1,8 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Layout from "./components/Layout";
 import Home from "./pages/Home";
-import Activities from "./pages/Activities";
 import AccountProfiles from "./pages/AccountProfiles";
-import CalendarPage from "./pages/CalendarPage";
-import NotesPage from "./pages/NotesPage";
+import Territory from "./pages/Territory";
 
 export default function App() {
   return (
@@ -12,10 +10,8 @@ export default function App() {
       <Routes>
         <Route element={<Layout />}>
           <Route path="/" element={<Home />} />
-          <Route path="/atividades" element={<Activities />} />
           <Route path="/contas" element={<AccountProfiles />} />
-          <Route path="/calendario" element={<CalendarPage />} />
-          <Route path="/notas" element={<NotesPage />} />
+          <Route path="/territorio" element={<Territory />} />
         </Route>
       </Routes>
     </BrowserRouter>

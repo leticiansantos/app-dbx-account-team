@@ -227,4 +227,34 @@ async function updateTabContent(docId, tabId, markdownContent) {
   });
 }
 
-module.exports = { getAuth, fetchNotesFromDocs, updateTabContent };
+/**
+ * Returns the markdown content of a single note tab.
+ * noteId format: {docId}__{tabId}
+ */
+async function getNoteContent(noteId) {
+  const sep = noteId.indexOf('__');
+  if (sep === -1) throw new Error('Invalid noteId format');
+  const docId = noteId.slice(0, sep);
+  const tabId = noteId.slice(sep + 2);
+
+  const auth = getAuth();
+  const docsClient = google.docs({ version: 'v1', auth });
+
+  const response = await docsClient.documents.get({
+    documentId: docId,
+    includeTabsContent: true,
+  });
+
+  const allTabs = response.data.tabs || [];
+  const rawTabId = stripTabPrefix(tabId);
+  const matchedTab = allTabs.find((t) => {
+    const apiTabId = (t.tabProperties && t.tabProperties.tabId) || '';
+    return apiTabId === rawTabId || apiTabId === tabId;
+  });
+
+  if (!matchedTab) return '';
+  const body = matchedTab.documentTab && matchedTab.documentTab.body;
+  return body ? docsContentToMarkdown(body.content) : '';
+}
+
+module.exports = { getAuth, fetchNotesFromDocs, updateTabContent, getNoteContent };

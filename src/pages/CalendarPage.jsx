@@ -1,5 +1,4 @@
-import { useState, useMemo } from "react";
-import { calendarEvents } from "../data/calendarEvents";
+import { useState, useMemo, useEffect, useRef } from "react";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -154,23 +153,7 @@ function EventItem({ event, selected, onClick }) {
 
 // ─── event detail panel ──────────────────────────────────────────────────────
 
-function EventDetail({ event, onUpdateNotes }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(event.notes || "");
-
-  function handleSave() {
-    onUpdateNotes(event.id, draft);
-    setEditing(false);
-  }
-
-  function handleCancel() {
-    setDraft(event.notes || "");
-    setEditing(false);
-  }
-
-  // reset draft when event changes
-  useState(() => { setDraft(event.notes || ""); setEditing(false); });
-
+function EventDetail({ event }) {
   const locationIcon = (
     <svg className="w-4 h-4 text-gray-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
@@ -252,48 +235,18 @@ function EventDetail({ event, onUpdateNotes }) {
             </svg>
           </a>
         )}
-      </div>
 
-      {/* notes */}
-      <div className="flex-1 overflow-y-auto px-6 py-4 min-h-0">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-semibold text-gray-700 flex items-center gap-2">
-            <svg className="w-4 h-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-            </svg>
-            Notas da Reunião
-          </h3>
-          {!editing ? (
-            <button
-              onClick={() => { setDraft(event.notes || ""); setEditing(true); }}
-              className="text-xs text-gray-500 hover:text-gray-700 px-2 py-1 rounded hover:bg-gray-100 flex items-center gap-1"
-            >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-              </svg>
-              Editar
-            </button>
-          ) : (
-            <div className="flex gap-1.5">
-              <button onClick={handleCancel} className="text-xs text-gray-500 hover:text-gray-700 px-2 py-1 rounded hover:bg-gray-100">Cancelar</button>
-              <button onClick={handleSave} className="text-xs bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700">Salvar</button>
-            </div>
-          )}
-        </div>
-
-        {editing ? (
-          <textarea
-            value={draft}
-            onChange={e => setDraft(e.target.value)}
-            className="w-full h-80 text-sm font-mono text-gray-700 border border-gray-200 rounded-lg p-3 resize-none focus:outline-none focus:ring-1 focus:ring-red-300 focus:border-red-300 leading-relaxed"
-            placeholder="Adicione notas da reunião em Markdown..."
+        {/* AI summary from linked Google Docs notes */}
+        {event.linkedNoteId && (
+          <NoteSummary
+            linkedNoteId={event.linkedNoteId}
+            eventTitle={event.title}
+            eventDate={event.date}
+            attendees={event.attendees}
           />
-        ) : (
-          <div className="prose prose-sm max-w-none">
-            <MarkdownView content={event.notes} />
-          </div>
         )}
       </div>
+
     </div>
   );
 }
@@ -314,55 +267,406 @@ function EmptyDetail() {
 
 // ─── main page ───────────────────────────────────────────────────────────────
 
-export default function CalendarPage() {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+// ─── summary panel ───────────────────────────────────────────────────────────
 
-  const [weekStart, setWeekStart] = useState(() => startOfWeek(today));
-  const [personFilter, setPersonFilter] = useState("Todos");
-  const [selectedEvent, setSelectedEvent] = useState(null);
-  const [events, setEvents] = useState(calendarEvents);
+function NoteSummary({ linkedNoteId, eventTitle, eventDate, attendees }) {
+  const [summary, setSummary] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
 
-  const weekEnd = addDays(weekStart, 6);
-  const weekDays = Array.from({ length: 7 }, (_, i) => toYMD(addDays(weekStart, i)));
-
-  const filteredEvents = useMemo(() => {
-    return events.filter(ev => {
-      if (personFilter !== "Todos" && !ev.persons.includes(personFilter)) return false;
-      return weekDays.includes(ev.date);
+  useEffect(() => {
+    if (!linkedNoteId) return;
+    setLoading(true);
+    setSummary(null);
+    setError(null);
+    const params = new URLSearchParams({
+      title: eventTitle || '',
+      date: eventDate || '',
+      attendees: (attendees || []).join(','),
     });
-  }, [events, personFilter, weekDays]);
+    fetch(`/api/notes/${encodeURIComponent(linkedNoteId)}/summary?${params}`)
+      .then(r => r.json())
+      .then(({ summary: s, error: e }) => {
+        if (e) setError(e);
+        else setSummary(s);
+      })
+      .catch(() => setError("Erro ao gerar resumo"))
+      .finally(() => setLoading(false));
+  }, [linkedNoteId, eventDate, eventTitle]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // group by date
-  const byDate = useMemo(() => {
-    const map = {};
-    for (const day of weekDays) {
-      const dayEvents = filteredEvents.filter(e => e.date === day).sort((a, b) => a.startTime.localeCompare(b.startTime));
-      if (dayEvents.length) map[day] = dayEvents;
+  if (!linkedNoteId) return null;
+
+  return (
+    <div className="mt-4 border border-gray-100 rounded-lg bg-gray-50 p-4">
+      <div className="flex items-center gap-2 mb-2">
+        <svg className="w-4 h-4 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+        </svg>
+        <span className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Resumo das notas</span>
+      </div>
+      {loading ? (
+        <div className="flex items-center gap-2 text-xs text-gray-400 py-1">
+          <svg className="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+          </svg>
+          Gerando resumo...
+        </div>
+      ) : error ? (
+        <p className="text-xs text-red-400">{error}</p>
+      ) : summary ? (
+        <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap">{summary}</p>
+      ) : (
+        <p className="text-xs text-gray-400">Sem notas disponíveis para este cliente.</p>
+      )}
+    </div>
+  );
+}
+
+// ─── mini calendar dropdown ───────────────────────────────────────────────────
+
+const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
+function MiniCalendar({ selectedDay, daysWithEvents, onSelect, onClose }) {
+  const initial = selectedDay ? parseDate(selectedDay) : new Date();
+  const [viewYear, setViewYear] = useState(initial.getFullYear());
+  const [viewMonth, setViewMonth] = useState(initial.getMonth()); // 0-based
+
+  const daysSet = useMemo(() => new Set(daysWithEvents), [daysWithEvents]);
+  const todayStr = toYMD(new Date());
+
+  // Build calendar grid: 6 rows × 7 cols, padded with nulls
+  const grid = useMemo(() => {
+    const firstDay = new Date(viewYear, viewMonth, 1).getDay(); // 0=Sun
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const cells = [];
+    for (let i = 0; i < firstDay; i++) cells.push(null);
+    for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+    while (cells.length % 7 !== 0) cells.push(null);
+    return cells;
+  }, [viewYear, viewMonth]);
+
+  function prevMonth() {
+    if (viewMonth === 0) { setViewMonth(11); setViewYear(y => y - 1); }
+    else setViewMonth(m => m - 1);
+  }
+  function nextMonth() {
+    if (viewMonth === 11) { setViewMonth(0); setViewYear(y => y + 1); }
+    else setViewMonth(m => m + 1);
+  }
+
+  const monthLabel = new Date(viewYear, viewMonth, 1)
+    .toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+
+  return (
+    <div className="absolute top-full mt-1 left-1/2 -translate-x-1/2 z-50 bg-white border border-gray-200 rounded-xl shadow-lg p-3 w-64">
+      {/* month nav */}
+      <div className="flex items-center justify-between mb-2">
+        <button onClick={prevMonth} className="w-6 h-6 flex items-center justify-center rounded hover:bg-gray-100 text-gray-500">
+          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+        <span className="text-xs font-semibold text-gray-700 capitalize">{monthLabel}</span>
+        <button onClick={nextMonth} className="w-6 h-6 flex items-center justify-center rounded hover:bg-gray-100 text-gray-500">
+          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
+
+      {/* weekday headers */}
+      <div className="grid grid-cols-7 mb-1">
+        {WEEKDAYS.map(d => (
+          <div key={d} className="text-center text-[10px] font-semibold text-gray-400 py-0.5">{d}</div>
+        ))}
+      </div>
+
+      {/* day cells */}
+      <div className="grid grid-cols-7 gap-y-0.5">
+        {grid.map((day, i) => {
+          if (!day) return <div key={i} />;
+          const ymd = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+          const hasEvent = daysSet.has(ymd);
+          const isSelected = ymd === selectedDay;
+          const isToday = ymd === todayStr;
+          return (
+            <button
+              key={i}
+              onClick={() => { onSelect(ymd); onClose(); }}
+              className={`relative flex flex-col items-center justify-center h-8 w-full rounded-lg text-xs font-medium transition-colors
+                ${isSelected ? "bg-red-600 text-white" :
+                  isToday ? "bg-red-50 text-red-600 font-bold" :
+                  hasEvent ? "hover:bg-red-50 text-gray-800" :
+                  "text-gray-300 hover:bg-gray-50"}`}
+            >
+              {day}
+              {hasEvent && !isSelected && (
+                <span className={`absolute bottom-0.5 w-1 h-1 rounded-full ${isToday ? "bg-red-400" : "bg-red-400"}`} />
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ─── account summary panel ────────────────────────────────────────────────────
+
+function AccountSummary({ noteId, accountName }) {
+  const [summary, setSummary] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!noteId) return;
+    setLoading(true);
+    setSummary(null);
+    fetch(`/api/notes/${encodeURIComponent(noteId)}/account-summary`)
+      .then(r => r.json())
+      .then(({ summary: s }) => setSummary(s))
+      .catch(() => setSummary(null))
+      .finally(() => setLoading(false));
+  }, [noteId]);
+
+  return (
+    <div className="flex flex-col h-full overflow-y-auto px-6 py-6">
+      <div className="flex items-center gap-2 mb-4">
+        <svg className="w-5 h-5 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-2 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+        </svg>
+        <h2 className="text-lg font-bold text-gray-900">{accountName}</h2>
+      </div>
+      <div className="bg-gray-50 border border-gray-100 rounded-xl p-5">
+        <div className="flex items-center gap-2 mb-3">
+          <svg className="w-4 h-4 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Resumo geral do cliente</span>
+        </div>
+        {loading ? (
+          <div className="flex items-center gap-2 text-sm text-gray-400">
+            <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+            </svg>
+            Gerando resumo...
+          </div>
+        ) : summary ? (
+          <p className="text-sm text-gray-700 leading-relaxed">{summary}</p>
+        ) : (
+          <p className="text-sm text-gray-400">Sem notas disponíveis para este cliente.</p>
+        )}
+      </div>
+      <p className="text-xs text-gray-400 mt-4 text-center">Selecione uma reunião para ver o resumo específico</p>
+    </div>
+  );
+}
+
+// ─── main page ───────────────────────────────────────────────────────────────
+
+export default function CalendarPage() {
+  const todayStr = toYMD(new Date());
+  const calendarRef = useRef(null);
+  const accountFilterRef = useRef(null);
+
+  const [personFilter, setPersonFilter] = useState("Todos");
+  const [selectedDay, setSelectedDay] = useState(null);
+  const [selectedEvent, setSelectedEvent] = useState(null);
+  const [events, setEvents] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [accountFilter, setAccountFilter] = useState(null); // { accountName, noteId }
+  const [showAccountDropdown, setShowAccountDropdown] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/events")
+      .then(r => r.json())
+      .then(({ events: fetched }) => {
+        const list = fetched || [];
+        setEvents(list);
+        const days = [...new Set(list.map(e => e.date))].sort();
+        const today = days.find(d => d === todayStr) || days.find(d => d >= todayStr) || days[days.length - 1];
+        if (today) setSelectedDay(today);
+      })
+      .catch(console.error)
+      .finally(() => setLoading(false));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Close dropdowns on outside click
+  useEffect(() => {
+    function handle(e) {
+      if (showCalendar && calendarRef.current && !calendarRef.current.contains(e.target)) setShowCalendar(false);
+      if (showAccountDropdown && accountFilterRef.current && !accountFilterRef.current.contains(e.target)) setShowAccountDropdown(false);
     }
-    return map;
-  }, [filteredEvents, weekDays]);
+    document.addEventListener("mousedown", handle);
+    return () => document.removeEventListener("mousedown", handle);
+  }, [showCalendar, showAccountDropdown]);
 
-  const totalFiltered = filteredEvents.length;
+  // Unique accounts that have a linkedNoteId, sorted by event count desc
+  const accounts = useMemo(() => {
+    const map = {};
+    events.forEach(e => {
+      if (e.accountName && e.linkedNoteId) {
+        if (!map[e.accountName]) map[e.accountName] = { accountName: e.accountName, noteId: e.linkedNoteId, count: 0 };
+        map[e.accountName].count++;
+      }
+    });
+    return Object.values(map).sort((a, b) => b.count - a.count);
+  }, [events]);
 
-  function handleUpdateNotes(id, notes) {
-    setEvents(prev => prev.map(e => e.id === id ? { ...e, notes } : e));
-    setSelectedEvent(prev => prev?.id === id ? { ...prev, notes } : prev);
+  const daysWithEvents = useMemo(() => {
+    return [...new Set(
+      events
+        .filter(e => personFilter === "Todos" || e.persons.includes(personFilter))
+        .map(e => e.date)
+    )].sort();
+  }, [events, personFilter]);
+
+  // Events for day view
+  const dayEvents = useMemo(() => {
+    if (!selectedDay) return [];
+    return events
+      .filter(e => e.date === selectedDay && (personFilter === "Todos" || e.persons.includes(personFilter)))
+      .sort((a, b) => a.startTime.localeCompare(b.startTime));
+  }, [events, selectedDay, personFilter]);
+
+  // Events for account view (newest first)
+  const accountEvents = useMemo(() => {
+    if (!accountFilter) return [];
+    return events
+      .filter(e =>
+        e.accountName === accountFilter.accountName &&
+        e.date <= todayStr &&
+        (personFilter === "Todos" || e.persons.includes(personFilter))
+      )
+      .sort((a, b) => b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime));
+  }, [events, accountFilter, personFilter, todayStr]);
+
+  useEffect(() => { setSelectedEvent(null); }, [selectedDay, accountFilter]);
+
+  function goToday() {
+    const closest = daysWithEvents.find(d => d >= todayStr) || daysWithEvents[0];
+    if (closest) setSelectedDay(closest);
   }
 
-  function goTodayWeek() {
-    setWeekStart(startOfWeek(today));
+  function goPrev() {
+    const idx = daysWithEvents.indexOf(selectedDay);
+    if (idx > 0) setSelectedDay(daysWithEvents[idx - 1]);
   }
 
-  const isCurrentWeek = toYMD(weekStart) === toYMD(startOfWeek(today));
+  function goNext() {
+    const idx = daysWithEvents.indexOf(selectedDay);
+    if (idx < daysWithEvents.length - 1) setSelectedDay(daysWithEvents[idx + 1]);
+  }
+
+  const idx = daysWithEvents.indexOf(selectedDay);
+  const hasPrev = idx > 0;
+  const hasNext = idx < daysWithEvents.length - 1;
+  const currentEvent = selectedEvent ? events.find(e => e.id === selectedEvent.id) || selectedEvent : null;
 
   return (
     <div className="flex flex-col h-screen">
       {/* top bar */}
       <div className="shrink-0 bg-white border-b border-gray-200 px-6 py-3 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <h1 className="text-lg font-bold text-gray-900">Calendário</h1>
-          <span className="text-sm text-gray-400">{totalFiltered} evento{totalFiltered !== 1 ? "s" : ""} esta semana</span>
+        <h1 className="text-lg font-bold text-gray-900 shrink-0">Calendário</h1>
+
+        {/* day navigator — hidden when filtering by account */}
+        <div className={`flex items-center gap-2 ${accountFilter ? "invisible pointer-events-none" : ""}`}>
+          <button
+            onClick={goPrev}
+            disabled={!hasPrev || loading}
+            className="w-7 h-7 flex items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+
+          {/* date button → opens custom calendar dropdown */}
+          <div className="relative" ref={calendarRef}>
+            <button
+              onClick={() => !loading && setShowCalendar(v => !v)}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-colors group ${
+                showCalendar ? "border-red-300 bg-red-50" : "border-gray-200 hover:border-red-300 hover:bg-red-50"
+              }`}
+            >
+              <svg className={`w-4 h-4 shrink-0 ${showCalendar ? "text-red-400" : "text-gray-400 group-hover:text-red-400"}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              {loading ? (
+                <span className="text-sm text-gray-400">Carregando...</span>
+              ) : selectedDay ? (
+                <span className="text-sm font-semibold text-gray-800 capitalize">{formatDate(selectedDay)}</span>
+              ) : (
+                <span className="text-sm text-gray-400">Selecione uma data</span>
+              )}
+            </button>
+
+            {showCalendar && (
+              <MiniCalendar
+                selectedDay={selectedDay}
+                daysWithEvents={daysWithEvents}
+                onSelect={setSelectedDay}
+                onClose={() => setShowCalendar(false)}
+              />
+            )}
+          </div>
+
+          <button
+            onClick={goNext}
+            disabled={!hasNext || loading}
+            className="w-7 h-7 flex items-center justify-center rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+
+          {selectedDay !== todayStr && !loading && (
+            <button onClick={goToday} className="text-xs text-red-600 hover:text-red-700 hover:underline px-1">
+              Hoje
+            </button>
+          )}
+        </div>
+
+        {/* account filter */}
+        <div className="relative" ref={accountFilterRef}>
+          <button
+            onClick={() => !loading && setShowAccountDropdown(v => !v)}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm font-medium transition-colors ${
+              accountFilter
+                ? "border-red-400 bg-red-600 text-white"
+                : showAccountDropdown
+                  ? "border-red-300 bg-red-50 text-gray-700"
+                  : "border-gray-200 text-gray-600 hover:border-red-300 hover:bg-red-50"
+            }`}
+          >
+            <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-2 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+            </svg>
+            <span className="max-w-[140px] truncate">{accountFilter ? accountFilter.accountName : "Filtrar por cliente"}</span>
+            {accountFilter
+              ? <button onClick={e => { e.stopPropagation(); setAccountFilter(null); }} className="ml-1 opacity-70 hover:opacity-100">✕</button>
+              : <svg className="w-3 h-3 opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+            }
+          </button>
+          {showAccountDropdown && (
+            <div className="absolute top-full mt-1 right-0 z-50 bg-white border border-gray-200 rounded-xl shadow-lg py-1 w-64">
+              {accounts.map(a => (
+                <button
+                  key={a.accountName}
+                  onClick={() => { setAccountFilter(a); setShowAccountDropdown(false); }}
+                  className={`w-full flex items-center justify-between px-4 py-2 text-left text-sm hover:bg-red-50 transition-colors ${
+                    accountFilter?.accountName === a.accountName ? "text-red-700 font-semibold bg-red-50" : "text-gray-700"
+                  }`}
+                >
+                  <span className="truncate">{a.accountName}</span>
+                  <span className="text-xs text-gray-400 shrink-0 ml-2">{a.count} reuniões</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* person filter */}
@@ -383,79 +687,64 @@ export default function CalendarPage() {
       </div>
 
       <div className="flex flex-1 overflow-hidden">
-        {/* left panel — event list */}
-        <aside className="w-80 shrink-0 border-r border-gray-200 bg-white flex flex-col overflow-hidden">
-          {/* week nav */}
-          <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between shrink-0">
-            <button
-              onClick={() => setWeekStart(d => addDays(d, -7))}
-              className="w-7 h-7 flex items-center justify-center rounded hover:bg-gray-100 text-gray-500"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-              </svg>
-            </button>
-            <div className="text-center">
-              <p className="text-sm font-semibold text-gray-800">{formatWeekRange(weekStart)}</p>
-              {!isCurrentWeek && (
-                <button onClick={goTodayWeek} className="text-xs text-red-600 hover:underline">Voltar para hoje</button>
-              )}
-            </div>
-            <button
-              onClick={() => setWeekStart(d => addDays(d, 7))}
-              className="w-7 h-7 flex items-center justify-center rounded hover:bg-gray-100 text-gray-500"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-              </svg>
-            </button>
-          </div>
-
-          {/* events */}
-          <div className="flex-1 overflow-y-auto px-2 py-2">
-            {Object.keys(byDate).length === 0 ? (
-              <div className="text-center py-12 text-gray-400">
-                <svg className="w-8 h-8 mx-auto mb-2 text-gray-200" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-                <p className="text-sm">Nenhum evento esta semana</p>
-              </div>
+        {/* left: event list */}
+        <div className="w-80 shrink-0 border-r border-gray-200 bg-white flex flex-col overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-gray-100 shrink-0">
+            {accountFilter ? (
+              <p className="text-xs text-gray-400">{accountEvents.length} reuniõe{accountEvents.length !== 1 ? "s" : ""} · mais recentes primeiro</p>
             ) : (
-              weekDays.filter(d => byDate[d]).map(day => {
-                const isToday = day === toYMD(today);
-                return (
-                  <div key={day} className="mb-3">
-                    <div className={`flex items-center gap-2 px-1 mb-1`}>
-                      <span className={`text-xs font-semibold capitalize ${isToday ? "text-red-600" : "text-gray-500"}`}>
-                        {formatShort(day)}
-                      </span>
-                      {isToday && <span className="text-[10px] bg-red-600 text-white px-1.5 py-0.5 rounded-full">hoje</span>}
-                    </div>
-                    <div className="space-y-0.5">
-                      {byDate[day].map(ev => (
-                        <EventItem
-                          key={ev.id}
-                          event={ev}
-                          selected={selectedEvent}
-                          onClick={() => setSelectedEvent(ev)}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                );
-              })
+              <p className="text-xs text-gray-400">{loading ? "Carregando..." : `${dayEvents.length} reuniõe${dayEvents.length !== 1 ? "s" : ""}`}</p>
             )}
           </div>
-        </aside>
+          <div className="flex-1 overflow-y-auto px-2 py-2">
+            {loading ? (
+              <div className="flex items-center justify-center py-12">
+                <svg className="w-5 h-5 animate-spin text-gray-300" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                </svg>
+              </div>
+            ) : accountFilter ? (
+              accountEvents.length === 0 ? (
+                <p className="text-center text-xs text-gray-400 py-8">Nenhuma reunião encontrada</p>
+              ) : (
+                <div className="space-y-0.5">
+                  {accountEvents.map((ev, i) => {
+                    const prevDate = i > 0 ? accountEvents[i - 1].date : null;
+                    const showDate = ev.date !== prevDate;
+                    return (
+                      <div key={ev.id}>
+                        {showDate && (
+                          <div className="px-3 pt-3 pb-1">
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 capitalize">
+                              {formatDate(ev.date)}
+                            </span>
+                          </div>
+                        )}
+                        <EventItem event={ev} selected={selectedEvent} onClick={() => setSelectedEvent(ev)} />
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            ) : dayEvents.length === 0 ? (
+              <p className="text-center text-xs text-gray-400 py-8">Sem reuniões neste dia</p>
+            ) : (
+              <div className="space-y-0.5">
+                {dayEvents.map(ev => (
+                  <EventItem key={ev.id} event={ev} selected={selectedEvent} onClick={() => setSelectedEvent(ev)} />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
 
-        {/* right panel — detail */}
+        {/* right: event detail or account summary */}
         <main className="flex-1 overflow-hidden bg-white">
-          {selectedEvent ? (
-            <EventDetail
-              key={selectedEvent.id}
-              event={events.find(e => e.id === selectedEvent.id) || selectedEvent}
-              onUpdateNotes={handleUpdateNotes}
-            />
+          {currentEvent ? (
+            <EventDetail key={currentEvent.id} event={currentEvent} />
+          ) : accountFilter ? (
+            <AccountSummary noteId={accountFilter.noteId} accountName={accountFilter.accountName} />
           ) : (
             <EmptyDetail />
           )}
